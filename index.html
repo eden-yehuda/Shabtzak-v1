@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>שבצ"ק אלון מורה</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Heebo', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .fade-in {
+            animation: fadeIn 0.3s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="text-gray-800 pb-12 min-h-screen">
+
+    <!-- Header -->
+    <div class="bg-emerald-800 text-white shadow-md">
+        <div class="max-w-4xl mx-auto px-4 py-6">
+            <h1 class="text-2xl md:text-3xl font-bold flex items-center gap-3">
+                <i data-lucide="shield" class="text-emerald-400 w-8 h-8"></i>
+                שבצ"ק שבוע 1 - אלון מורה
+            </h1>
+            <p class="text-emerald-200 mt-2 text-sm md:text-base">לוח שיבוצים אישי ומחלקתי חי מ-Google Sheets</p>
+        </div>
+    </div>
+
+    <!-- Alert Banner (Hidden by default) -->
+    <div id="connectionAlert" class="hidden max-w-4xl mx-auto px-4 mt-4">
+        <div class="bg-amber-50 border-l-4 border-amber-500 p-4 rounded-md flex items-start gap-3 shadow-sm">
+            <i data-lucide="alert-circle" class="text-amber-500 shrink-0 mt-0.5"></i>
+            <div>
+                <h4 class="text-amber-800 font-bold">לא ניתן להתחבר ל-Google Sheets</h4>
+                <p class="text-amber-700 text-sm">הקובץ כנראה מוגדר כפרטי. יש לשנות את הגדרות השיתוף ל"לכל מי שברשותו הקישור". כרגע מוצגים נתוני גיבוי.</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-4xl mx-auto px-4 mt-6">
+        <!-- Controls Area -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 mb-6 flex flex-col md:flex-row gap-4 items-center justify-between sticky top-4 z-10">
+            
+            <!-- Soldier Search/Dropdown -->
+            <div class="relative w-full md:w-72">
+                <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
+                    <i data-lucide="search" class="h-5 w-5 text-gray-400"></i>
+                </div>
+                <select id="soldierSelect" class="block w-full pl-3 pr-10 py-3 text-base border-gray-300 focus:outline-none focus:ring-emerald-500 focus:border-emerald-500 rounded-lg bg-gray-50 font-medium cursor-pointer border">
+                    <option value="">-- בחר את שמך מהרשימה --</option>
+                </select>
+            </div>
+
+            <!-- View Toggles -->
+            <div class="flex bg-gray-100 p-1 rounded-lg w-full md:w-auto">
+                <button id="btnPersonal" class="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-2 rounded-md font-medium transition-all bg-white text-emerald-800 shadow-sm">
+                    <i data-lucide="user" class="w-4 h-4"></i> אישי
+                </button>
+                <button id="btnFull" class="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-2 rounded-md font-medium transition-all text-gray-500 hover:text-gray-700">
+                    <i data-lucide="list" class="w-4 h-4"></i> מחלקתי
+                </button>
+            </div>
+        </div>
+
+        <!-- Loading Indicator -->
+        <div id="loadingIndicator" class="flex flex-col items-center justify-center py-12">
+            <i data-lucide="loader-2" class="w-10 h-10 text-emerald-600 animate-spin mb-4"></i>
+            <p class="text-gray-500 font-medium">מושך נתונים מ-Google Sheets...</p>
+        </div>
+
+        <!-- Content Area -->
+        <div id="appContent" class="fade-in hidden">
+            <!-- Content injected via JS -->
+        </div>
+    </div>
+
+    <script>
+        // --- Configuration ---
+        // Google Sheets export URL (using the specific File ID and Sheet GID provided)
+        const SHEET_URL = 'https://docs.google.com/spreadsheets/d/1iSXPZv8IyBBp1B9CAJtI-9cKjgZyrocBkqvlSJIhswI/gviz/tq?tqx=out:csv&gid=269298694';
+        
+        // Fallback data in case the fetch fails (e.g. CORS or Private Document)
+        const fallbackCSV = `יום,שעות,אחורית,"ש""ג","של""ז","כ""כ א (חווה 7)","כ""כ ב (חווה 7)",עתודה,,כוח אדם,,
+"יום שלישי\n28.4.26",02:00:00,,,,,,"ירין - רס""פ",,אוראל אפנזר,1,בית
+,03:00:00,,,,,,,,יהונתן בוצר,,עמדות
+,04:00:00,,,,,,,,דביר משה,,ככ
+,05:00:00,,,,,,,,אופיר אלטמן,1,בית
+,06:00:00,,,,,,,,רפאל אלקיים,,ככ
+,07:00:00,,,,,,,,עמיחי עוזיאל,1,בית
+,08:00:00,,,חגי,,,,,זיו צארום,1,בית
+,09:00:00,,,,,,,,נתניאל לישה,1,בית
+,10:00:00,,,,,,,,מאור לוי,1,בית
+,11:00:00,בכרך,עדן,,,,,,עדן יהודה,,עמדות
+,12:00:00,,,,,,,,חגי פייגנבום,,שלז
+,13:00:00,,,,,,,,אחיה בכרך,,ככ
+,14:00:00,,,,"דביר\nאלמו\nברמה\nחדד\nאנדריי","רפא\nיגל\nטל\nבכרך\nנתן",מיתר,,אנדריי טיאן,,ככ
+,15:00:00,,,,,,,,עידן אלמו,,ככ
+,16:00:00,,,,,,,,לאון,1,בית
+,17:00:00,,,,,,,,מאור כליפה,1,בית
+,18:00:00,,,,,,,,נתן לדקוב,,ככ
+,19:00:00,,,,,,,,ירין צור,,רספ
+,20:00:00,,,,,,,,יואב חדד,,ככ
+,21:00:00,,,,,,,,אילון אומן,1,בית
+,22:00:00,,,,,,,,יגל משה,,ככ
+,23:00:00,בוצר,,,,,,,מיתר לזימי,,עתודה
+,00:00:00,,,,,,,,אמיתי ברמה,,ככ
+,01:00:00,,,,,,,,טל סימקו,,ככ
+"יום רביעי\n29.4.26",02:00:00,,,,"רפא\nירין\nטל\nבכרך\nנתן","דביר\nאלמו\nברמה\nחדד\nאנדריי",אוראל,,אוראל אפנזר,,בית
+,03:00:00,עדן,,,,,,,יהונתן בוצר,1,יוצא
+,04:00:00,,,,,,,,דביר משה,,ככ
+,05:00:00,,,,,,,,אופיר אלטמן,,חוזר
+,06:00:00,,,,,,,,רפאל אלקיים,,ככ
+,07:00:00,,,,,,,,עמיחי עוזיאל,1,בית
+,08:00:00,,,,,,,,זיו צארום,,חוזר
+,09:00:00,,,,,,,,נתניאל לישה,1,בית
+,10:00:00,,,,,,,,מאור לוי,1,בית
+,11:00:00,,,,,,,,עדן יהודה,,"עמדות, ככ"
+,12:00:00,,,,,,,,חגי פייגנבום,1,בית
+,13:00:00,,,,,,,,אחיה בכרך,,ככ
+,14:00:00,,,,"דביר\nמיתר\nאלמו\nחדד\nצארום","רפא\nירין\nטל\nעדן\nנתן","אנדריי\nאופיר",,אנדריי טיאן,,ככ
+,15:00:00,,,,,,,,עידן אלמו,,ככ
+,16:00:00,,,,,,,,לאון,1,בית
+,17:00:00,,,,,,,,מאור כליפה,1,בית
+,18:00:00,,,,,,,,נתן לדקוב,,ככ
+,19:00:00,,,,,,,,ירין צור,,ככ
+,20:00:00,,,,,,,,יואב חדד,,ככ
+,21:00:00,,,,,,,,אילון אומן,1,בית
+,22:00:00,,,,,,,,יגל משה,1,בית
+,23:00:00,,,,,,,,מיתר לזימי,,ככ
+,00:00:00,,,,,,,,אמיתי ברמה,,בית
+,01:00:00,,,,,,,,טל סימקו,,ככ
+"יום חמישי\n30.4.26",02:00:00,,,,"אוראל\nירין\nטל\nאנדריי\nנתן","אופיר\nצארום\nמיתר\nחדד\nאלמו (עד 10)",,,אוראל אפנזר,,ככ
+,03:00:00,,עדן,,,,,,יהונתן בוצר,1,בית
+,04:00:00,,,,,,,,דביר משה,1,בית
+,05:00:00,,,,,,,,אופיר אלטמן,,ככ
+,06:00:00,,,,,,,,רפאל אלקיים,1,בית
+,07:00:00,,,,,,,,עמיחי עוזיאל,1,בית
+,08:00:00,,,,,,,,זיו צארום,,ככ
+,09:00:00,,,,,,,,נתניאל לישה,,חוזר
+,10:00:00,,,,,,,,מאור לוי,,חוזר
+,11:00:00,,מאור לוי,,,,,,עדן יהודה,1,יוצא
+,12:00:00,,,,,,,,חגי פייגנבום,1,בית
+,13:00:00,,,,,,,,אחיה בכרך,1,יוצא
+,14:00:00,,,,"אופיר\nצארום\nמיתר\nחדד\nלישה","אוראל\nירין\nטל\nלאון\nמאור לוי (מ15)",,,אנדריי טיאן,,ככ
+,15:00:00,,,,,,,,עידן אלמו,1,יוצא
+,16:00:00,,,,,,,,לאון,,חוזר
+,17:00:00,,,,,,,,מאור כליפה,1,בית
+,18:00:00,,,,,,,,נתן לדקוב,,ככ
+,19:00:00,,,,,,,,ירין צור,,ככ
+,20:00:00,,,,,,,,יואב חדד,,ככ
+,21:00:00,,,,,,,,אילון אומן,1,בית
+,22:00:00,,,,,,,,יגל משה,1,בית
+,23:00:00,,,,,,,,מיתר לזימי,,ככ
+,00:00:00,,,,,,,,אמיתי ברמה,1,בית
+,01:00:00,,,,,,,,טל סימקו,,ככ
+"יום שישי\n1.5.26",02:00:00,,,,"אוראל\nירין\nטל\nלאון\nמאור לוי","לישה\nמיתר\nחדד\nצארום\nאופיר (עד 10) ",,,אוראל אפנזר,1,בית
+,03:00:00,,אנדריי,,,,,,יהונתן בוצר,,חוזר
+,04:00:00,,,,,,,,דביר משה,,חוזר
+,05:00:00,,,,,,,,אופיר אלטמן,1,בית
+,06:00:00,,,,,,,,רפאל אלקיים,1,בית
+,07:00:00,,נתן,,,,,,עמיחי עוזיאל,1,בית
+,08:00:00,,,,,,,,זיו צארום,,ככ
+,09:00:00,,,,,,,,נתניאל לישה,,ככ
+,10:00:00,,,,,,,,מאור לוי,,ככ
+,11:00:00,,,,,,,,עדן יהודה,1,בית
+,12:00:00,,,,,,,,חגי פייגנבום,,חוזר
+,13:00:00,,,,,,,,אחיה בכרך,1,בית
+,14:00:00,,,,"\nדביר\nלישה\nמיתר\nחדד\nאלמו\n","בוצר\nירין\nטל\nמאור כליפה\nחגי",מאור לוי,,אנדריי טיאן,,עמדות
+,15:00:00,,,,,,,,עידן אלמו,,חוזר
+,16:00:00,,,,,,,,לאון,,ככ
+,17:00:00,,,,,,,,מאור כליפה,,חוזר
+,18:00:00,,,,,,,,נתן לדקוב,,עמדות
+,19:00:00,,,,,,,,ירין צור,,ככ
+,20:00:00,,,,,,,,יואב חדד,,ככ
+,21:00:00,,,,,,,,אילון אומן,1,בית
+,22:00:00,,,,,,,,יגל משה,1,יוצא
+,23:00:00,,לאון,,,,,,מיתר לזימי,,ככ
+,00:00:00,,,,,,,,אמיתי ברמה,1,בית
+,01:00:00,,,,,,,,טל סימקו,,ככ
+"שבת\n2.5.26",02:00:00,,,,"בוצר\nנתן\nאנדריי\nמאור כליפה\nחגי","דביר\nאלמו\nטל\nמיתר\nחדד",,,אוראל אפנזר,1,בית
+,03:00:00,,,,,,,,יהונתן בוצר,,ככ
+,04:00:00,,,,,,,,דביר משה,,ככ
+,05:00:00,,,,,,,,אופיר אלטמן,,יעלה ככ ראשון ב2
+,06:00:00,,,,,,,,רפאל אלקיים,1,בית
+,07:00:00,,,,,,,,עמיחי עוזיאל,1,בית
+,08:00:00,,,,,,,,זיו צארום,1,יוצא
+,09:00:00,,,,,,,,נתניאל לישה,1,בית
+,10:00:00,,,,,,,,מאור לוי,1,בית
+,11:00:00,,,,,,,,עדן יהודה,1,בית
+,12:00:00,,,,,,,,חגי פייגנבום,,ככ
+,13:00:00,,,,,,,,אחיה בכרך,1,בית
+,14:00:00,,,,"דביר\nאלמו\nטל\nמיתר\nחדד","בוצר\nנתן\nאנדריי\nמאור כליפה\nחגי","אלטמן\nיגל משה",,אנדריי טיאן,,ככ
+,15:00:00,,לאון,,,,,,עידן אלמו,,ככ
+,16:00:00,,,,,,,,לאון,,עמדות
+,17:00:00,,,,,,,,מאור כליפה,,ככ
+,18:00:00,,,,,,,,נתן לדקוב,,ככ
+,19:00:00,,,,,,,,ירין צור,1,בית
+,20:00:00,,,,,,,,יואב חדד,,ככ
+,21:00:00,,,,,,,,אילון אומן,1,בית
+,22:00:00,,,,,,,,יגל משה,,יעלה ככ ראשון ב2
+,23:00:00,,,,,,,,מיתר לזימי,,ככ
+,00:00:00,,,,,,,,אמיתי ברמה,1,בית
+,01:00:00,,,,,,,,טל סימקו,,ככ`;
+
+        // --- State ---
+        let appData = { schedule: {}, dailyStatus: {}, allSoldiers: [] };
+        let selectedSoldier = '';
+        let viewMode = 'personal'; // 'personal' | 'full'
+
+        // --- Robust CSV Parser ---
+        function parseCSV(str) {
+            const arr = [];
+            let quote = false;
+            let row = 0, col = 0;
+            for (let c = 0; c < str.length; c++) {
+                let cc = str[c], nc = str[c+1];
+                arr[row] = arr[row] || [];
+                arr[row][col] = arr[row][col] || '';
+
+                if (cc === '"' && quote && nc === '"') {
+                    arr[row][col] += cc; ++c; continue;
+                }
+                if (cc === '"') {
+                    quote = !quote; continue;
+                }
+                if (cc === ',' && !quote) {
+                    ++col; continue;
+                }
+                if (cc === '\n' && !quote) {
+                    ++row; col = 0; continue;
+                }
+                arr[row][col] += cc;
+            }
+            return arr.map(r => r.map(c => c.trim().replace(/^"|"$/g, '')));
+        }
+
+        // --- Task Matcher Logic ---
+        const checkMatch = (soldierFullName, taskStr) => {
+            if (!taskStr) return false;
+            const sName = soldierFullName.trim();
+            const t = taskStr.replace(/\n/g, ' ');
+            
+            if (t.includes(sName)) return true;
+
+            const parts = sName.split(' ');
+            const first = parts[0];
+            const last = parts[parts.length - 1];
+
+            // Specific exceptions based on platoon names
+            if (sName === "מאור לוי" && t.includes("מאור לוי")) return true;
+            if (sName === "מאור כליפה" && (t.includes("מאור כליפה") || t.includes("כליפא"))) return true;
+            if (sName.startsWith("מאור") && !t.includes(sName)) return false; 
+            if (sName === "יהונתן בוצר" && t.includes("בוצר")) return true;
+            if (sName === "אמיתי ברמה" && t.includes("ברמה")) return true;
+
+            if (t.includes(first) || t.includes(last)) return true;
+            return false;
+        };
+
+        // --- Data Processing ---
+        function processData(csvString) {
+            const rows = parseCSV(csvString);
+            let currentDay = "";
+            const schedule = {};
+            const dailyStatus = {};
+            const soldiersSet = new Set();
+
+            rows.forEach((row, index) => {
+                if (index === 0) return; // Skip header
+
+                // Extract Day
+                if (row[0] && row[0].includes("יום") || row[0] && row[0].includes("שבת")) {
+                    currentDay = row[0].replace(/\n/g, ' - ');
+                }
+                if (!currentDay) return;
+
+                // Extract Shift
+                const hour = row[1];
+                if (hour && hour.includes(":00")) {
+                    if (!schedule[currentDay]) schedule[currentDay] = [];
+                    schedule[currentDay].push({
+                        hour: hour.substring(0, 5), // '02:00'
+                        tasks: {
+                            'אחורית': row[2],
+                            'ש"ג': row[3],
+                            'של"ז': row[4],
+                            'כ"כ א': row[5],
+                            'כ"כ ב': row[6],
+                            'עתודה': row[7]
+                        }
+                    });
+                }
+
+                // Extract Status
+                const name = row[9];
+                const isHome = row[10] === "1";
+                const note = row[11];
+                
+                if (name) {
+                    soldiersSet.add(name);
+                    if (!dailyStatus[currentDay]) dailyStatus[currentDay] = {};
+                    dailyStatus[currentDay][name] = { isHome, note };
+                }
+            });
+
+            appData = {
+                schedule,
+                dailyStatus,
+                allSoldiers: Array.from(soldiersSet).sort()
+            };
+
+            populateDropdown();
+            render();
+        }
+
+        // --- Fetch Data ---
+        async function loadGoogleSheet() {
+            try {
+                const response = await fetch(SHEET_URL);
+                if (!response.ok) throw new Error("Network response error");
+                const csvText = await response.text();
+                
+                // Optional: basic validation to check if we actually got CSV and not an HTML login page
+                if(csvText.includes("<!DOCTYPE html>")) {
+                     throw new Error("Received HTML instead of CSV - likely a permissions issue.");
+                }
+
+                processData(csvText);
+            } catch (error) {
+                console.error("Failed to fetch from Google Sheets, using fallback data:", error);
+                document.getElementById('connectionAlert').classList.remove('hidden');
+                processData(fallbackCSV);
+            } finally {
+                document.getElementById('loadingIndicator').classList.add('hidden');
+                document.getElementById('appContent').classList.remove('hidden');
+            }
+        }
+
+        // --- UI Rendering ---
+        function populateDropdown() {
+            const select = document.getElementById('soldierSelect');
+            // Keep the default option
+            select.innerHTML = '<option value="">-- בחר את שמך מהרשימה --</option>';
+            appData.allSoldiers.forEach(soldier => {
+                const option = document.createElement('option');
+                option.value = soldier;
+                option.textContent = soldier;
+                select.appendChild(option);
+            });
+        }
+
+        function getPersonalSchedule() {
+            if (!selectedSoldier) return [];
+            
+            const personalDays = [];
+            Object.keys(appData.schedule).forEach(day => {
+                const status = appData.dailyStatus[day]?.[selectedSoldier] || { isHome: false, note: '' };
+                const dayShifts = [];
+
+                appData.schedule[day].forEach(shift => {
+                    const myTasks = [];
+                    Object.entries(shift.tasks).forEach(([taskName, assignees]) => {
+                        if (checkMatch(selectedSoldier, assignees)) {
+                            myTasks.push(taskName);
+                        }
+                    });
+                    
+                    if (myTasks.length > 0) {
+                        dayShifts.push({ hour: shift.hour, tasks: myTasks.join(', ') });
+                    }
+                });
+
+                personalDays.push({
+                    day,
+                    isHome: status.isHome,
+                    statusNote: status.note,
+                    shifts: dayShifts
+                });
+            });
+            
+            return personalDays;
+        }
+
+        function renderPersonalView() {
+            if (!selectedSoldier) {
+                return `
+                <div class="flex flex-col items-center justify-center p-12 text-gray-500 bg-white rounded-xl shadow-sm border border-gray-100">
+                    <i data-lucide="user" class="w-12 h-12 mb-4 text-emerald-600 opacity-50"></i>
+                    <p class="text-lg font-medium text-center">אנא בחר את שמך מהרשימה למעלה<br/>כדי לראות את הלו"ז האישי שלך.</p>
+                </div>`;
+            }
+
+            const personalDays = getPersonalSchedule();
+            let html = '<div class="space-y-4">';
+
+            personalDays.forEach(dayData => {
+                const hasShifts = dayData.shifts.length > 0;
+                const isHome = dayData.isHome;
+                const hasConflict = isHome && hasShifts;
+
+                const borderColor = isHome ? 'border-emerald-200' : 'border-gray-200';
+                const headerBg = isHome ? 'bg-emerald-50 text-emerald-800' : 'bg-gray-50 text-gray-800';
+
+                html += `
+                <div class="rounded-xl shadow-sm overflow-hidden border ${borderColor} bg-white">
+                    <!-- Day Header -->
+                    <div class="px-4 py-3 flex items-center justify-between ${headerBg}">
+                        <h3 class="font-bold text-lg flex items-center gap-2">
+                            <i data-lucide="calendar-days" class="w-5 h-5"></i>
+                            ${dayData.day}
+                        </h3>
+                        ${(isHome && !hasConflict) ? `
+                        <span class="flex items-center gap-1 bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full text-sm font-bold">
+                            <i data-lucide="home" class="w-4 h-4"></i> בבית
+                        </span>` : ''}
+                    </div>`;
+
+                // Conflict Warning
+                if (hasConflict) {
+                    html += `
+                    <div class="bg-red-50 border-l-4 border-red-500 p-3 m-4 rounded-r-md flex items-start gap-3">
+                        <i data-lucide="alert-triangle" class="text-red-500 shrink-0 mt-0.5 w-5 h-5"></i>
+                        <div>
+                            <h4 class="text-red-800 font-bold">התראת התנגשות!</h4>
+                            <p class="text-red-700 text-sm">אתה מוגדר בסטטוס "בית" (1) באותו יום, אך במקביל שובצת למשימות למטה. אנא ודא מול המפקדים.</p>
+                        </div>
+                    </div>`;
+                }
+
+                // Shifts List
+                html += `<div class="p-4">`;
+                if (hasShifts) {
+                    html += `<div class="space-y-3">`;
+                    dayData.shifts.forEach(shift => {
+                        html += `
+                        <div class="flex items-center gap-4 p-3 bg-gray-50 rounded-lg border border-gray-100">
+                            <div class="flex items-center gap-2 font-bold text-emerald-700 bg-emerald-100/50 px-3 py-1.5 rounded-md min-w-[80px] justify-center">
+                                <i data-lucide="clock" class="w-4 h-4"></i> ${shift.hour}
+                            </div>
+                            <div class="font-medium text-gray-800 text-lg flex items-center gap-2">
+                                <i data-lucide="shield" class="text-gray-400 w-[18px] h-[18px]"></i> ${shift.tasks}
+                            </div>
+                        </div>`;
+                    });
+                    html += `</div>`;
+                } else {
+                    html += `
+                    <div class="text-center py-6 text-gray-500 flex flex-col items-center">
+                        ${isHome ? `
+                            <i data-lucide="home" class="w-8 h-8 text-emerald-300 mb-2"></i>
+                            <p class="font-medium text-emerald-600">יום חופשי - אתה מוגדר בבית.</p>
+                        ` : `
+                            <i data-lucide="list" class="w-8 h-8 text-gray-300 mb-2"></i>
+                            <p>אין לך משימות מוגדרות ביום זה.</p>
+                        `}
+                    </div>`;
+                }
+                html += `</div></div>`; // Close shifts and card
+            });
+            html += `</div>`;
+            return html;
+        }
+
+        function renderFullTable() {
+            let html = `
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                <div class="p-4 bg-gray-50 border-b border-gray-200 flex items-center gap-2">
+                    <i data-lucide="info" class="text-blue-500 w-5 h-5"></i>
+                    <p class="text-sm text-gray-600 font-medium">תצוגת לוח השבצ"ק המלא. גלול ימינה ושמאלה לצפייה בכל העמודות.</p>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-right border-collapse min-w-[800px]">
+                        <thead>
+                            <tr class="bg-emerald-800 text-white">
+                                <th class="p-3 border-b border-emerald-900 w-32">שעה</th>
+                                <th class="p-3 border-b border-emerald-900">אחורית</th>
+                                <th class="p-3 border-b border-emerald-900">ש"ג</th>
+                                <th class="p-3 border-b border-emerald-900">של"ז</th>
+                                <th class="p-3 border-b border-emerald-900">כ"כ א'</th>
+                                <th class="p-3 border-b border-emerald-900">כ"כ ב'</th>
+                                <th class="p-3 border-b border-emerald-900">עתודה</th>
+                            </tr>
+                        </thead>
+                        <tbody>`;
+
+            Object.entries(appData.schedule).forEach(([day, shifts]) => {
+                html += `
+                <tr class="bg-emerald-100/50">
+                    <td colspan="7" class="p-3 font-bold text-emerald-900 border-b border-emerald-200">${day}</td>
+                </tr>`;
+                shifts.forEach(shift => {
+                    html += `
+                    <tr class="border-b border-gray-100 hover:bg-gray-50 transition-colors">
+                        <td class="p-3 font-bold text-gray-700 bg-gray-50/50">${shift.hour}</td>
+                        <td class="p-3 text-sm whitespace-pre-line">${shift.tasks['אחורית']}</td>
+                        <td class="p-3 text-sm whitespace-pre-line">${shift.tasks['ש"ג']}</td>
+                        <td class="p-3 text-sm whitespace-pre-line">${shift.tasks['של"ז']}</td>
+                        <td class="p-3 text-sm whitespace-pre-line">${shift.tasks['כ"כ א']}</td>
+                        <td class="p-3 text-sm whitespace-pre-line">${shift.tasks['כ"כ ב']}</td>
+                        <td class="p-3 text-sm whitespace-pre-line">${shift.tasks['עתודה']}</td>
+                    </tr>`;
+                });
+            });
+
+            html += `</tbody></table></div></div>`;
+            return html;
+        }
+
+        function render() {
+            const contentDiv = document.getElementById('appContent');
+            
+            // Render specific view
+            if (viewMode === 'personal') {
+                contentDiv.innerHTML = renderPersonalView();
+            } else {
+                contentDiv.innerHTML = renderFullTable();
+            }
+
+            // Update button styles
+            const btnPersonal = document.getElementById('btnPersonal');
+            const btnFull = document.getElementById('btnFull');
+            
+            if (viewMode === 'personal') {
+                btnPersonal.className = "flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-2 rounded-md font-medium transition-all bg-white text-emerald-800 shadow-sm";
+                btnFull.className = "flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-2 rounded-md font-medium transition-all text-gray-500 hover:text-gray-700";
+            } else {
+                btnFull.className = "flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-2 rounded-md font-medium transition-all bg-white text-emerald-800 shadow-sm";
+                btnPersonal.className = "flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-2 rounded-md font-medium transition-all text-gray-500 hover:text-gray-700";
+            }
+
+            // Re-initialize Lucide icons since we injected new HTML
+            lucide.createIcons();
+        }
+
+        // --- Event Listeners ---
+        document.getElementById('soldierSelect').addEventListener('change', (e) => {
+            selectedSoldier = e.target.value;
+            if (selectedSoldier) viewMode = 'personal';
+            render();
+        });
+
+        document.getElementById('btnPersonal').addEventListener('click', () => {
+            viewMode = 'personal';
+            render();
+        });
+
+        document.getElementById('btnFull').addEventListener('click', () => {
+            viewMode = 'full';
+            render();
+        });
+
+        // Initialize icons and load data on boot
+        lucide.createIcons();
+        loadGoogleSheet();
+
+    </script>
+</body>
+</html>
